@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Persoonlijke Ecomap - Arlette</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #fef9f3 0%, #f3f4f6 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            padding: 30px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: #1f2937;
+            margin-bottom: 20px;
+            font-size: 28px;
+        }
+        .canvas-wrapper {
+            position: relative;
+            text-align: center;
+            overflow: auto;
+        }
+        canvas {
+            display: inline-block;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            cursor: pointer;
+            background: #fef9f3;
+        }
+        .tooltip {
+            position: fixed;
+            background: white;
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            pointer-events: none;
+            display: none;
+            z-index: 1000;
+            width: 400px;
+            font-size: 14px;
+        }
+        .tooltip.show { display: block; }
+        .tooltip h3 {
+            margin: 0 0 10px 0;
+            color: #1f2937;
+            font-size: 18px;
+            border-bottom: 2px solid #e5e7eb;
+            padding-bottom: 8px;
+        }
+        .tooltip-row {
+            margin: 6px 0;
+            display: flex;
+            line-height: 1.5;
+            text-align: left;
+        }
+        .tooltip-label {
+            font-weight: bold;
+            color: #4b5563;
+            min-width: 140px;
+            text-align: left;
+        }
+        .tooltip-value { color: #1f2937; text-align: left; }
+        .tooltip-col {
+            display: flex;
+            flex-direction: column;
+            margin-top: 8px;
+            text-align: left;
+        }
+        .tooltip-col .tooltip-label { margin-bottom: 4px; text-align: left; }
+        .tooltip-col .tooltip-value { font-size: 12px; text-align: left; }
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 8px;
+        }
+        .legend h3 {
+            margin-bottom: 10px;
+            color: #374151;
+            font-weight: bold;
+        }
+        .legend-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .legend-circle {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Ecomap van Arlette</h1>
+        <div class="canvas-wrapper">
+            <canvas id="ecomap" width="1200" height="1200"></canvas>
+            <div id="tooltip" class="tooltip"></div>
+        </div>
+        <div class="legend">
+            <h3>Legenda</h3>
+            <div class="legend-grid">
+                <div class="legend-item">
+                    <div class="legend-circle" style="background: #dbeafe;"></div>
+                    <span>Familie</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle" style="background: #e0e7ff;"></div>
+                    <span>Schoonfamilie</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle" style="background: #f3e8ff;"></div>
+                    <span>Uitgebreide familie</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle" style="background: #fce7f3;"></div>
+                    <span>Collega's</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle" style="background: #bbf7d0;"></div>
+                    <span>Vrienden</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-circle" style="background: #ec5252;"></div>
+                    <span>Partner</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const personen = {
+            'P.M.': { 
+                relatie: 'Partner', 
+                sterkte: 'Erg Sterk', 
+                categorie: 'Partner', 
+                structureel: 'Dagelijks', 
+                relationeel: 'Hecht, onvoorwaardelijk, vertrouwend, verbonden, diepgaande band, wederzijds en vanzelfsprekend', 
+                cognitief: 'Sterk gedeelde levensvisie, zelfde denkwijze, natuurlijke klik, heldere communicatie, vergelijkbare waarden, maar ook ruimte voor andere mening' 
+            },
+            'Mam': { 
+                relatie: 'Moeder', 
+                sterkte: 'Zwak', 
+                categorie: 'Familie', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Oppervlakkig, afstandelijk, beperkt contact, weinig vertrouwen, spanningsgevoelig, verwaterd', 
+                cognitief: 'Verschillende denkstijlen, andere focus/prioriteiten, moeizame communicatie, weinig herkenning' 
+            },
+            'Pap': { 
+                relatie: 'Vader', 
+                sterkte: 'Zwak', 
+                categorie: 'Familie', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Vriendschappelijk, respectvol, beperkt contact, weinig vertrouwen, spanningsgevoelig, verwaterd', 
+                cognitief: 'Moeizame communicatie, redelijk goed begrip, maar afstand door verleden/ziekte' 
+            },
+            'K.vK.': { 
+                relatie: 'Jongere zus', 
+                sterkte: 'Zwak/Gemiddeld', 
+                categorie: 'Familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vriendschappelijk, respectvol, af en toe contact', 
+                cognitief: 'Redelijk goed begrip, soms andere kijk/prioriteit, verschillende denkstijlen' 
+            },
+            'M.F.': { 
+                relatie: 'Schoonpartner', 
+                sterkte: 'Zwak', 
+                categorie: 'Familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Oppervlakkig, wisselend, beperkt contact, verwaterd', 
+                cognitief: 'Verschillende denkstijlen, niet altijd dezelfde visie, weinig herkenning' 
+            },
+            'I.vK.': { 
+                relatie: 'Jongere zus', 
+                sterkte: 'Sterk/Gemiddeld', 
+                categorie: 'Familie', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Warm op afstand, vriendschappelijk, regelmatig contact, gelijkwaardig, vertrouwend', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, vlot begrip, aanvullend denken' 
+            },
+            'L.E.': { 
+                relatie: 'Schoonbroer', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Familie', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Warm op afstand, vriendschappelijk, gelijkwaardig, vertrouwend', 
+                cognitief: 'Grotendeels gedeelde visie, overeenkomende doelen, vlot begrip, eenzelfde manier van redeneren' 
+            },
+            'A.M.': { 
+                relatie: 'Schoonmoeder', 
+                sterkte: 'Sterk', 
+                categorie: 'Schoonfamilie', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Hecht, zeer verbonden, dagelijks contact, wederzijds en vanzelfsprekend, emotioneel nabij', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, overeenkomende doelen, aanvullend denken' 
+            },
+            'T.M.': { 
+                relatie: 'Schoonvader', 
+                sterkte: 'Sterk', 
+                categorie: 'Schoonfamilie', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Hecht, zeer verbonden, dagelijks contact, wederzijds en vanzelfsprekend, emotioneel nabij', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, vlot begrip, aanvullend denken, aanvullend denken' 
+            },
+            'E.M.': { 
+                relatie: 'Schoonbroer', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Schoonfamilie', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Vriendschappelijk, evenwichtig, respectvol, regelmatig contact, stabiel', 
+                cognitief: 'Over het algemeen op één lijn, soms andere kijk/prioriteit, verschillende invalshoeken, vlot begrip' 
+            },
+            'M.R.': { 
+                relatie: 'Schoonzus', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Schoonfamilie', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Vriendschappelijk, evenwichtig, respectvol, regelmatig contact, stabiel', 
+                cognitief: 'Over het algemeen op één lijn, soms andere kijk/prioriteit, verschillende invalshoeken, vlot begrip, eenzelfde manier van redeneren' 
+            },
+            'A.D.': { 
+                relatie: 'Tante/Zus moeder', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vriendschappelijk, af en toe contact, respectvol, warm op afstand', 
+                cognitief: 'Soms andere kijk of prioriteit, redelijk goed begrip, vergelijkbare overtuigingen' 
+            },
+            'H.D.': { 
+                relatie: 'Oom', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vriendschappelijk, af en toe contact, respectvol', 
+                cognitief: 'Soms andere kijk of prioriteit, redelijk goed begrip, vergelijkbare overtuigingen' 
+            },
+            'B.D.': { 
+                relatie: 'Neef', 
+                sterkte: 'Sterk', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Warm op afstand, vertrouwend, gelijkwaardig, hecht', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, eenzelfde manier van redeneren, vlot begrip, aanvullend denken' 
+            },
+            'M.D.': { 
+                relatie: 'Nicht', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Af en toe contact, warm op afstand, evenwichtig, respectvol', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, vlot begrip, soms andere kijk of prioriteit' 
+            },
+            'P.G.': { 
+                relatie: 'Oom/Broer moeder', 
+                sterkte: 'Sterk', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Warm op afstand, vertrouwend, ondersteunend, respectvol', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, vlot begrip, overeenkomende doelen, aanvullend denken' 
+            },
+            'S.J.': { 
+                relatie: 'Tante', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Warm op afstand, vertrouwend, respectvol', 
+                cognitief: 'Over het algemeen op één lijn, soms andere kijk of prioriteit, redelijk goed begrip, vlot begrip' 
+            },
+            'S.G.': { 
+                relatie: 'Nicht', 
+                sterkte: 'Sterk', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Warm op afstand, vertrouwend, bekend, gelijkwaardig, stabiel', 
+                cognitief: 'Grotendeels gedeelde visie, heldere communicatie, overeenkomende doelen, vlot begrip' 
+            },
+            'T.G.': { 
+                relatie: 'Neef', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vriendschappelijk, respectvol, af en toe contact', 
+                cognitief: 'Over het algemeen op één lijn, vlot begrip, soms andere kijk of prioriteit' 
+            },
+            'H.vK.': { 
+                relatie: 'Oom/Halfbroer vader', 
+                sterkte: 'Zwak', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Niet', 
+                relationeel: 'Afstandelijk, wisselend, weinig vertrouwen, oppervlakkig, spanningsgevoelig', 
+                cognitief: 'Verschillende denkstijlen, andere focus/prioriteiten, weinig herkenning' 
+            },
+            'J.vK.': { 
+                relatie: 'Tante', 
+                sterkte: 'Zwak', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Niet', 
+                relationeel: 'Oppervlakkig, verwaterd', 
+                cognitief: 'Weinig herkenning' 
+            },
+            'L.vK.': { 
+                relatie: 'Nicht', 
+                sterkte: 'Zwak', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Niet', 
+                relationeel: 'Oppervlakkig, verwaterd', 
+                cognitief: 'Weinig herkenning' 
+            },
+            'S.Ga.': { 
+                relatie: 'Tante/Zus vader', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vriendschappelijk, af en toe contact, respectvol, vertrouwd maar niet intiem', 
+                cognitief: 'Over het algemeen op één lijn, redelijk goed begrip, beperkte gedeelde focus' 
+            },
+            'G.G.': { 
+                relatie: 'Oom', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vriendschappelijk, af en toe contact, respectvol, vertrouwd maar niet intiem', 
+                cognitief: 'Over het algemeen op één lijn, redelijk goed begrip, beperkte gedeelde focus' 
+            },
+            'M.G.': { 
+                relatie: 'Neef', 
+                sterkte: 'Zwak', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Afstandelijk, beperkt contact, formeel, weinig vertrouwen', 
+                cognitief: 'Verschillende denkstijlen, andere focus/prioriteiten, weinig herkenning' 
+            },
+            'I.G.': { 
+                relatie: 'Neef', 
+                sterkte: 'Zwak', 
+                categorie: 'Uitgebreide familie', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Afstandelijk, beperkt contact, formeel, weinig vertrouwen', 
+                cognitief: 'Verschillende denkstijlen, andere focus/prioriteiten, weinig herkenning' 
+            },
+            'J.R.': { 
+                relatie: 'Directeur', 
+                sterkte: 'Zwak', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Weinig gedeeld begrip, verschil in communicatiestijl, eenrichtingsverkeer in communicatie, hiërarchisch, ongelijkwaardig', 
+                cognitief: 'Onduidelijke verwachtingen/normen, geen begrip, aannames zonder onderbouwing, in principe dezelfde onderwijsvisie maar focus ligt elders' 
+            },
+            'D.M.': { 
+                relatie: 'Ib-er', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Oppervlakkig goede band, gebrek aan openheid, twijfel over vertrouwen over communicatie', 
+                cognitief: 'Verschil in communicatienormen, aannemen i.p.v. vragen, geen gedeeld begrip vertrouwelijkheid, gelijke onderwijsvisie, maar verschil in aanpak' 
+            },
+            'A.L.': { 
+                relatie: 'Ib-er', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Constructief, ondersteunend, betrouwbaar, respectvol', 
+                cognitief: 'Gelijke onderwijsvisie. Communicatie is goed' 
+            },
+            'L.L.': { 
+                relatie: 'Collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Collega', 
+                structureel: 'Dagelijks', 
+                relationeel: 'Vertrouwend, open, gelijkwaardig, teamgericht, samenwerkend, ondersteunend', 
+                cognitief: 'Gedeelde visie op onderwijs, begrijpen elkaar vlot, vergelijkbare waarden/werkhouding, dezelfde denkstijl/aanpak, dezelfde humor' 
+            },
+            'L.V.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Collegiaal, open, gelijkwaardig, teamgericht, samenwerkend', 
+                cognitief: 'Gedeelde visie op het onderwijs, vergelijkbare waarden, aanvullend maar verschillend' 
+            },
+            'D.G.': { 
+                relatie: 'Collega/Duo', 
+                sterkte: 'Sterk', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Vertrouwend, open, gelijkwaardig, teamgericht, samenwerkend, ondersteunend', 
+                cognitief: 'Gedeelde visie op onderwijs, begrijpen elkaar vlot, dezelfde denkstijl/aanpak, leren van elkaar' 
+            },
+            'L.D.': { 
+                relatie: 'Collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Vertrouwend, open, gelijkwaardig, teamgericht, samenwerkend', 
+                cognitief: 'Gedeelde visie op onderwijs, leren van elkaar' 
+            },
+            'L.J.': { 
+                relatie: 'Collega/Starterscoach', 
+                sterkte: 'Sterk', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Vertrouwend, open, gelijkwaardig, teamgericht, samenwerkend, ondersteunend', 
+                cognitief: 'Gedeelde visie op onderwijs, voelen elkaar goed aan, dezelfde denkstijl/aanpak, leren van elkaar, hetzelfde doel, dezelfde humor' 
+            },
+            'M.K.': { 
+                relatie: 'Collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Vertrouwend, open, teamgericht, gelijkwaardig, samenwerkend, verantwoordelijk', 
+                cognitief: 'Gedeelde visie op onderwijs, leren van elkaar, vergelijkbare waarden, dezelfde humor' 
+            },
+            'Q.E.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Gericht op taken, minder op relatie, wederzijds begrip', 
+                cognitief: 'Gedeelde visie op onderwijs, andere werkhouding, ander tempo, soms misverstanden' 
+            },
+            'Z.S.': { 
+                relatie: '(Nieuwe) Collega', 
+                sterkte: 'Zwak', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Respectvol, wederzijds begrip', 
+                cognitief: 'Over het algemeen op één lijn, ander tempo, af en toe verschil in aanpak' 
+            },
+            'K.S.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Open communicatie, betrouwbaar, respectvol, samenwerkend', 
+                cognitief: 'Gedeelde onderwijsvisie, af en toe verschil in aanpak, vergelijkbare waarden, werkhouding' 
+            },
+            'M.R.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Open communicatie, betrouwbaar, samenwerkend, verantwoordelijk, teamgericht', 
+                cognitief: 'Gedeelde onderwijsvisie, af en toe verschillende aanpak' 
+            },
+            'S.B.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Open communicatie, gelijkwaardig, samenwerkend, constructief', 
+                cognitief: 'Gedeelde onderwijsvisie, af en toe verschillende aanpak, delen hetzelfde doel/missie' 
+            },
+            'B.V.': { 
+                relatie: 'Collega/Duo', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Vertrouwend, open, gelijkwaardig, wederzijds begrip', 
+                cognitief: 'Gedeelde onderwijsvisie, begrijpen elkaar vlot, vergelijkbare waarden, af en toe verschil in aanpak' 
+            },
+            'E.S.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Open communicatie, respectvol, constructief, collegiaal, teamgericht', 
+                cognitief: 'Gedeelde onderwijsvisie, ander tempo, af en toe verschillende aanpak, eenzelfde manier van communiceren, dezelfde denkstijl' 
+            },
+            'R.W.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Vertrouwend, hulpvaardig, collegiaal, teamgericht, wederzijds begrip, professioneel nabij', 
+                cognitief: 'Gedeelde onderwijsvisie, delen hetzelfde doel, vergelijkbare waarden, begrijpen elkaar vlot' 
+            },
+            'J.E.': { 
+                relatie: 'Collega/Ib-er i.o.', 
+                sterkte: 'Zwak/Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Gericht op taken, minder op relatie, wederzijds begrip, respectvol', 
+                cognitief: 'Over het algemeen op één lijn, af en toe verschil in aanpak, ander tempo' 
+            },
+            'J.V.': { 
+                relatie: 'Collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Samenwerkend, open communicatie, verantwoordelijk, hulpvaardig, wederzijds begrip', 
+                cognitief: 'Gedeelde onderwijsvisie, delen hetzelfde doel, begrijpen elkaar vlot, dezelfde denkstijl' 
+            },
+            'S.S.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Maandelijks', 
+                relationeel: 'Samenwerkend, open communicatie, collegiaal, ondersteunend, veilig teamgevoel, wederzijds begrip', 
+                cognitief: 'Gedeelde onderwijsvisie, begrijpen elkaar vlot, delen hetzelfde doel, eenzelfde manier van communiceren' 
+            },
+            'T.V.': { 
+                relatie: 'Collega', 
+                sterkte: 'Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Gelijkwaardig, samenwerkend, open communicatie, collegiaal, ondersteunend, veilig teamgevoel', 
+                cognitief: 'Gedeelde onderwijsvisie, vergelijkbare waarden/werkhouding, eenzelfde manier van communiceren' 
+            },
+            'E.H.': { 
+                relatie: 'Collega/Peer', 
+                sterkte: 'Sterk/Gemiddeld', 
+                categorie: 'Collega', 
+                structureel: 'Wekelijks', 
+                relationeel: 'Gelijkwaardig, samenwerkend, open, collegiaal, ondersteunend, veilig teamgevoel', 
+                cognitief: 'Gedeelde onderwijsvisie, begrijpen elkaar vlot, dezelfde denkstijl/aanpak, eenzelfde manier van communiceren' 
+            },
+            'P.B.': { 
+                relatie: 'Buurman', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Dagelijks', 
+                relationeel: 'Vertrouwend, betrokken, eerlijk, open en wederzijds, gezellig', 
+                cognitief: 'Delen dezelfde levensvisie, eerlijke en open gesprekken' 
+            },
+            'M.B.': { 
+                relatie: 'Buurvrouw', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Dagelijks', 
+                relationeel: 'Vertrouwend, betrokken, eerlijk, open en wederzijds, gezellig, zorgzaam', 
+                cognitief: 'Delen dezelfde levensvisie, eerlijke en open gesprekken, voelen elkaar goed aan, soms verschil in mening of aanpak' 
+            },
+            'A.C.': { 
+                relatie: 'Oud-collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vertrouwend, warm, betrokken, vertrouwelijk, eerlijk, oprechte vriendschap, gelijkwaardig, ontspannen en zorgzaam', 
+                cognitief: 'Dezelfde humor/manier van denken, dezelfde levensvisie, voelen elkaar goed aan, eerlijke en open gesprekken' 
+            },
+            'M.H.': { 
+                relatie: 'Oud-collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vertrouwend, warm betrokken, eerlijk, ondersteunend, oprechte vriendschap, gezellig en veilig, zorgzaam', 
+                cognitief: 'Dezelfde humor/manier van denken, begrijpen elkaar zonder al te veel woorden, voelen elkaar goed aan, eerlijke en open gesprekken' 
+            },
+            'B.R.': { 
+                relatie: 'Oud-collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vertrouwend, eerlijk, vertrouwelijk, luchtig en natuurlijk, oprechte vriendschap, gelijkwaardig en ontspannen', 
+                cognitief: 'Dezelfde humor/manier van denken, eerlijke en open gesprekken, delen dezelfde waarden' 
+            },
+            'P.Ge.': { 
+                relatie: 'Gezamelijke vriend van mij en partner', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Dagelijks/Wekelijks', 
+                relationeel: 'Vertrouwend, betrokken, eerlijk, open en wederzijds, zorgzaam, oprechte vriendschap', 
+                cognitief: 'Dezelfde humor/manier van denken, dezelfde levensvisie, eerlijke en open gesprekken' 
+            },
+            'P.Bo.': { 
+                relatie: 'Oud-collega', 
+                sterkte: 'Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vertrouwend, warm, luchtig en natuurlijk, gezellig, gelijkwaardig en ontspannen', 
+                cognitief: 'Dezelfde humor, dezelfde levensvisie, voelen elkaar goed aan, begrijpen elkaar zonder woorden' 
+            },
+            'C.J.': { 
+                relatie: 'Vriend', 
+                sterkte: 'Gemiddeld/Sterk', 
+                categorie: 'Vriend', 
+                structureel: 'Jaarlijks', 
+                relationeel: 'Vertrouwend, eerlijk, ondersteunend, open en wederzijds, gelijkwaardig en ontspannen', 
+                cognitief: 'Dezelfde levensvisie/denkwijze, voelen elkaar goed aan, eerlijke en open gesprekken' 
+            }
+        };
+
+        var canvas = document.getElementById('ecomap');
+        var ctx = canvas.getContext('2d');
+        var tooltip = document.getElementById('tooltip');
+        var circles = [];
+        
+        var centerX = 600;
+        var centerY = 600;
+        
+        var radiusMap = { 
+            'Erg Sterk': 140, 
+            'Sterk': 280,
+            'Sterk/Gemiddeld': 280,
+            'Gemiddeld/Sterk': 280,
+            'Gemiddeld': 440,
+            'Zwak/Gemiddeld': 490,
+            'Zwak': 550 
+        };
+        
+        var colorMap = {
+            'Familie': '#dbeafe',
+            'Partner': '#ec5252',
+            'Schoonfamilie': '#e0e7ff',
+            'Uitgebreide familie': '#f3e8ff',
+            'Collega': '#fce7f3',
+            'Vriend': '#bbf7d0'
+        };
+        
+        function drawEcomap() {
+            ctx.fillStyle = '#fef9f3';
+            ctx.fillRect(0, 0, 1200, 1200);
+            
+            var rings = [
+                { radius: 140, color: 'rgba(16, 185, 129, 0.2)', label: 'Erg Sterk' },
+                { radius: 280, color: 'rgba(52, 211, 153, 0.15)', label: 'Sterk' },
+                { radius: 440, color: 'rgba(134, 239, 172, 0.1)', label: 'Gemiddeld' },
+                { radius: 550, color: 'rgba(187, 247, 208, 0.08)', label: 'Zwak' }
+            ];
+            
+            for (var i = 0; i < rings.length; i++) {
+                var ring = rings[i];
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, ring.radius, 0, 2 * Math.PI);
+                if (i > 0) ctx.arc(centerX, centerY, rings[i-1].radius, 0, 2 * Math.PI, true);
+                ctx.fillStyle = ring.color;
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, ring.radius, 0, 2 * Math.PI);
+                ctx.strokeStyle = '#d1d5db';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                
+                ctx.fillStyle = '#4b5563';
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(ring.label, centerX, centerY - ring.radius - 12);
+            }
+            
+            var grouped = {};
+            for (var name in personen) {
+                var data = personen[name];
+                var key = data.sterkte;
+                if (!grouped[key]) grouped[key] = [];
+                grouped[key].push([name, data]);
+            }
+            
+            function checkCollision(x, y, size, existingCircles) {
+                for (var i = 0; i < existingCircles.length; i++) {
+                    var circle = existingCircles[i];
+                    var dx = x - circle.x;
+                    var dy = y - circle.y;
+                    var distance = Math.sqrt(dx * dx + dy * dy);
+                    var minDistance = size + circle.size + 10;
+                    if (distance < minDistance) return true;
+                }
+                return false;
+            }
+            
+            for (var sterkte in grouped) {
+                var people = grouped[sterkte];
+                for (var index = 0; index < people.length; index++) {
+                    var name = people[index][0];
+                    var data = people[index][1];
+                    var radius = radiusMap[sterkte];
+                    var size = sterkte === 'Erg Sterk' ? 35 : (sterkte.indexOf('Sterk') >= 0 ? 28 : (sterkte.indexOf('Gemiddeld') >= 0 ? 24 : 22));
+                    
+                    var placed = false;
+                    var attempts = 0;
+                    var x, y;
+                    
+                    while (!placed && attempts < 100) {
+                        var angle = ((index + attempts * 0.1) / people.length) * Math.PI * 2;
+                        var radiusVariation = radius + (attempts * 5);
+                        
+                        x = centerX + Math.cos(angle) * radiusVariation;
+                        y = centerY + Math.sin(angle) * radiusVariation;
+                        
+                        if (!checkCollision(x, y, size, circles)) {
+                            placed = true;
+                        }
+                        attempts++;
+                    }
+                    
+                    if (placed) {
+                        circles.push({ x: x, y: y, name: name, size: size, data: data });
+                    }
+                }
+            }
+            
+            for (var i = 0; i < circles.length; i++) {
+                var person = circles[i];
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(person.x, person.y);
+                ctx.strokeStyle = '#9ca3af';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+            
+            for (var i = 0; i < circles.length; i++) {
+                var person = circles[i];
+                ctx.beginPath();
+                ctx.arc(person.x, person.y, person.size, 0, 2 * Math.PI);
+                ctx.fillStyle = colorMap[person.data.categorie] || '#e5e7eb';
+                ctx.fill();
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                ctx.fillStyle = '#1f2937';
+                ctx.font = 'bold 10px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(person.name, person.x, person.y);
+            }
+            
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 50, 0, 2 * Math.PI);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            ctx.fillStyle = '#1f2937';
+            ctx.font = 'bold 15px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Arlette', centerX, centerY);
+        }
+        
+        canvas.addEventListener('mousemove', function(e) {
+            var rect = canvas.getBoundingClientRect();
+            var mouseX = e.clientX - rect.left;
+            var mouseY = e.clientY - rect.top;
+            
+            var found = null;
+            for (var i = 0; i < circles.length; i++) {
+                var person = circles[i];
+                var dx = mouseX - person.x;
+                var dy = mouseY - person.y;
+                var distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance <= person.size) {
+                    found = person;
+                    break;
+                }
+            }
+            
+            if (found) {
+                var tooltipX = e.clientX + 15;
+                var tooltipY = e.clientY + 15;
+                
+                var tooltipWidth = 400;
+                var tooltipHeight = 250;
+                
+                if (tooltipX + tooltipWidth > window.innerWidth) {
+                    tooltipX = e.clientX - tooltipWidth - 15;
+                }
+                
+                if (tooltipY + tooltipHeight > window.innerHeight) {
+                    tooltipY = e.clientY - tooltipHeight - 15;
+                }
+                
+                if (tooltipX < 0) tooltipX = 15;
+                if (tooltipY < 0) tooltipY = 15;
+                
+                var html = '<h3>' + found.name + '</h3>';
+                html += '<div class="tooltip-col"><span class="tooltip-label">Relatietype:</span><span class="tooltip-value">' + found.data.relatie + '</span></div>';
+                html += '<div class="tooltip-col"><span class="tooltip-label">Kracht van de relatie:</span><span class="tooltip-value">' + found.data.sterkte + '</span></div>';
+                
+                if (found.data.structureel) {
+                    html += '<div class="tooltip-col"><span class="tooltip-label">Structurele dimensie:</span><span class="tooltip-value">' + found.data.structureel + '</span></div>';
+                }
+                
+                if (found.data.relationeel) {
+                    html += '<div class="tooltip-col"><span class="tooltip-label">Relationele dimensie:</span><span class="tooltip-value">' + found.data.relationeel + '</span></div>';
+                }
+                
+                if (found.data.cognitief) {
+                    html += '<div class="tooltip-col"><span class="tooltip-label">Cognitieve dimensie:</span><span class="tooltip-value">' + found.data.cognitief + '</span></div>';
+                }
+                
+                tooltip.innerHTML = html;
+                tooltip.style.left = tooltipX + 'px';
+                tooltip.style.top = tooltipY + 'px';
+                tooltip.classList.add('show');
+            } else {
+                tooltip.classList.remove('show');
+            }
+        });
+        
+        canvas.addEventListener('mouseleave', function() {
+            tooltip.classList.remove('show');
+        });
+        
+        drawEcomap();
+    </script>
+</body>
+</html>
